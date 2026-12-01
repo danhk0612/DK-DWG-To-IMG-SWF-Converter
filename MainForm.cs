@@ -613,13 +613,27 @@ public sealed class MainForm : Form
         }
 
         var files = _files.Items.Cast<string>().ToArray();
+        var selectedOutput = settings.OutputFolder.Trim();
+        if (selectedOutput.Length > 0)
+        {
+            var collision = files.GroupBy(path => Path.GetFileNameWithoutExtension(path),
+                    StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault(group => group.Count() > 1);
+            if (collision is not null)
+            {
+                MessageBox.Show(this,
+                    $"공통 출력 폴더에서 결과 이름이 겹칩니다.\n\n{string.Join("\n", collision)}\n\n" +
+                    "출력 폴더를 비워 도면별 원본 폴더에 저장하거나, 파일을 나누어 다른 폴더에 변환하세요.",
+                    Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+        }
         var results = new List<ConversionOutputItem>();
 
         SaveSettings();
         _convert.Enabled = false;
         _log.Clear();
 
-        var selectedOutput = settings.OutputFolder.Trim();
         var pipeline = new CadConversionPipeline(AppendLog, ConfirmDrawingRisk);
 
         try
