@@ -32,7 +32,8 @@ internal static class SvgStyleProcessor
                 NormalizeColor(settings.FillColor),
                 layout.StrokeScale,
                 sourceViewBox.Width,
-                sourceViewBox.Height)
+                sourceViewBox.Height,
+                settings.IncludeArcsInFill)
             : 0;
         RemoveVectorEffects(root);
 

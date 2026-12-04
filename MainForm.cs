@@ -21,6 +21,8 @@ public sealed class MainForm : Form
     private readonly CheckBox _overrideStrokeWidth = new();
     private readonly NumericUpDown _strokeWidth = new();
     private readonly CheckBox _fillClosedShapes = new();
+    private readonly CheckBox _includeArcs = new();
+    private readonly Button _update = new();
     private readonly Button _fillColorButton = new();
     private readonly TextBox _fillColorInput = new();
 
@@ -280,6 +282,10 @@ public sealed class MainForm : Form
         grid.Controls.Add(
             BuildColorEditor(_fillColorButton, _fillColorInput, () => _fillColor, c => _fillColor = c),
             1, 2);
+        _includeArcs.Text = "닫힌 영역 계산에 원호 포함";
+        ConfigureCheckBox(_includeArcs);
+        grid.Controls.Add(_includeArcs, 2, 2);
+        grid.SetColumnSpan(_includeArcs, 2);
 
         return page;
     }
@@ -399,6 +405,27 @@ public sealed class MainForm : Form
         _convert.Margin = new Padding(0, 3, 0, 3);
         _convert.Click += ConvertClickedAsync;
 
+        _update.Text = "업데이트";
+        _update.Size = new Size(96, 30);
+        _update.Anchor = AnchorStyles.Left;
+        _update.Click += async (_, _) =>
+        {
+            Enabled = false;
+            try
+            {
+                if (await ReleaseUpdater.CheckAsync(this))
+                    Close();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, "업데이트 실패", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                if (!IsDisposed) Enabled = true;
+            }
+        };
+        panel.Controls.Add(_update, 0, 0);
         panel.Controls.Add(_viewSwf, 1, 0);
         panel.Controls.Add(openOutput, 2, 0);
         panel.Controls.Add(_convert, 3, 0);
@@ -631,6 +658,7 @@ public sealed class MainForm : Form
         var results = new List<ConversionOutputItem>();
 
         SaveSettings();
+        _update.Enabled = false;
         _convert.Enabled = false;
         _log.Clear();
 
@@ -702,6 +730,7 @@ public sealed class MainForm : Form
         }
         finally
         {
+            _update.Enabled = true;
             _convert.Enabled = true;
         }
 
@@ -799,6 +828,7 @@ public sealed class MainForm : Form
             StrokeColor = ColorToHex(_strokeColor),
             OverrideStrokeWidth = _overrideStrokeWidth.Checked,
             StrokeWidthPixels = _strokeWidth.Value,
+            IncludeArcsInFill = _includeArcs.Checked,
             FillClosedShapes = _fillClosedShapes.Checked,
             FillColor = ColorToHex(_fillColor),
             ContentWidth = (int)_contentWidth.Value,
@@ -824,6 +854,7 @@ public sealed class MainForm : Form
         _strokeColor = HexToColor(settings.StrokeColor, Color.Black);
         _overrideStrokeWidth.Checked = settings.OverrideStrokeWidth;
         SetNumeric(_strokeWidth, settings.StrokeWidthPixels);
+        _includeArcs.Checked = settings.IncludeArcsInFill;
         _fillClosedShapes.Checked = settings.FillClosedShapes;
         _fillColor = HexToColor(settings.FillColor, Color.White);
 
@@ -862,6 +893,7 @@ public sealed class MainForm : Form
         _strokeColorButton.Enabled = _overrideStrokeColor.Checked;
         _strokeColorInput.Enabled = _overrideStrokeColor.Checked;
         _strokeWidth.Enabled = _overrideStrokeWidth.Checked;
+        _includeArcs.Enabled = _fillClosedShapes.Checked;
         _fillColorButton.Enabled = _fillClosedShapes.Checked;
         _fillColorInput.Enabled = _fillClosedShapes.Checked;
     }

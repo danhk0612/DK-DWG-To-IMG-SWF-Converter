@@ -24,7 +24,8 @@ internal static class ClosedRegionReconstructor
         string fillColor,
         double pixelScale,
         double sourceWidth,
-        double sourceHeight)
+        double sourceHeight,
+        bool includeArcs)
     {
         if (!double.IsFinite(pixelScale) || pixelScale <= 0)
             return 0;
@@ -47,7 +48,7 @@ internal static class ClosedRegionReconstructor
         var snapTolerance = Math.Max(1e-9, span * 1e-9);
         var precisionScale = Math.Clamp(1.0 / snapTolerance, 1.0, 1e9);
 
-        var rawSegments = ExtractSegments(root, snapTolerance);
+        var rawSegments = ExtractSegments(root, snapTolerance, includeArcs, pixelScale);
         if (rawSegments.Count < 3)
             return 0;
 
@@ -165,7 +166,7 @@ internal static class ClosedRegionReconstructor
 
     private static string Format(double value) => value.ToString("0.########", CultureInfo.InvariantCulture);
 
-    private static List<RawSegment> ExtractSegments(XElement root, double tolerance)
+    private static List<RawSegment> ExtractSegments(XElement root, double tolerance, bool includeArcs, double pixelScale)
     {
         var result = new List<RawSegment>();
 
@@ -207,6 +208,9 @@ internal static class ClosedRegionReconstructor
                     if (string.IsNullOrEmpty(d) || d.IndexOfAny(['Z', 'z']) >= 0)
                         break;
 
+                    if (includeArcs && TryAddCadArc(d, result, tolerance, pixelScale))
+                        break;
+
                     if (TryParseOpenLinearPath(d, out var pathSegments))
                     {
                         foreach (var segment in pathSegments)
@@ -218,6 +222,48 @@ internal static class ClosedRegionReconstructor
         }
 
         return result;
+    }
+
+    // ACadSharp exports standalone CAD arcs as an absolute move and a single arc.
+    // Use the original double-precision endpoints at wall junctions. Sampling is
+    // confined to the fill geometry and never changes the visible CAD path.
+    private const string SvgNumber = @"([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)";
+    private static readonly Regex CadArc = new(
+        @"^M\s*" + SvgNumber + @"[\s,]+" + SvgNumber + @"\s*A\s*" +
+        SvgNumber + @"[\s,]+" + SvgNumber + @"[\s,]+" + SvgNumber +
+        @"[\s,]+[01][\s,]+[01][\s,]+" + SvgNumber + @"[\s,]+" + SvgNumber + @"\s*$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static bool TryAddCadArc(string data, List<RawSegment> segments, double tolerance, double pixelScale)
+    {
+        var match = CadArc.Match(data);
+        if (!match.Success)
+            return false;
+
+        double Value(int i) => double.Parse(match.Groups[i].Value, CultureInfo.InvariantCulture);
+        var start = new PointD(Value(1), Value(2));
+        var end = new PointD(Value(6), Value(7));
+        using var path = SkiaSharp.SKPath.ParseSvgPathData(data);
+        if (path is null || path.IsEmpty)
+            return false;
+        using var measure = new SkiaSharp.SKPathMeasure(path, false);
+        var length = measure.Length;
+        if (!float.IsFinite(length) || length <= 0)
+            return false;
+
+        int steps = (int)Math.Clamp(Math.Ceiling(length * pixelScale / 1.5), 4, 20000);
+        var previous = start;
+        for (int i = 1; i < steps; i++)
+        {
+            if (measure.GetPosition(length * i / steps, out var position))
+            {
+                var next = new PointD(position.X, position.Y);
+                AddSegment(segments, previous, next, tolerance);
+                previous = next;
+            }
+        }
+        AddSegment(segments, previous, end, tolerance);
+        return true;
     }
 
     private static void AddSegment(List<RawSegment> segments, PointD a, PointD b, double tolerance)

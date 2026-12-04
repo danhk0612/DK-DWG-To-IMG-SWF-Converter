@@ -40,6 +40,7 @@ internal sealed class ConverterSettings
     public decimal StrokeWidthPixels { get; set; } = 1.0m;
 
     public bool FillClosedShapes { get; set; } = true;
+    public bool IncludeArcsInFill { get; set; }
     public string FillColor { get; set; } = "#FFFFFF";
 
     // Rectangle used to fit drawing content. Width/Height are the independent workspace/canvas size.
